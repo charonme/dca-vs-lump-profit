@@ -287,12 +287,12 @@ function drawOverlay() {
 		}
 		overlayCtx.font = '12px Arial';
 		overlayCtx.fillStyle = colors.lumpChart;
-		overlayCtx.fillText('lump sum profit: '+Math.round(lumpProfits[i],1)+'%', x, 14);
+		overlayCtx.fillText('lump sum total return: '+Math.round(lumpProfits[i],1)+'%', x, 14);
 		overlayCtx.fillStyle = colors.dcaChart;
-		overlayCtx.fillText('DCA profit: '+Math.round(dcaProfits[i],1)+'%', x, 26);
+		overlayCtx.fillText('DCA total return: '+Math.round(dcaProfits[i],1)+'%', x, 26);
 		overlayCtx.fillStyle = colors.text;
-		overlayCtx.fillText(data[i][DATE]+' price: $'+data[i][VALUE], x, 38);
-		overlayCtx.fillText(data[Math.round(i + dcaLength)][DATE]+' price: $'+data[Math.round(i + dcaLength)][VALUE], x, 50);
+		overlayCtx.fillText(data[i][DATE]+' value: $'+data[i][VALUE], x, 38);
+		overlayCtx.fillText(data[Math.round(i + dcaLength)][DATE]+' value: $'+data[Math.round(i + dcaLength)][VALUE], x, 50);
 	}
 }
 function drawChart() {
@@ -562,14 +562,14 @@ function calculateAndDrawDca() {
 		histogramCtx.textAlign = 'end';
 		histogramCtx.fillStyle = colors.dcaChart;
 		histogramCtx.fillText(
-			'AVG DCA profit: '+(totalDcaProfitsSum > 0?'+':'')+Math.round(totalDcaProfitsSum / totalProtitsCount * 10)/10+'%',
+			'AVG DCA total return: '+(totalDcaProfitsSum > 0?'+':'')+Math.round(totalDcaProfitsSum / totalProtitsCount * 10)/10+'%',
 			histogramCanvas.width - 1, 15
 		);
 	}
 	if (drawHistLump) {
 		histogramCtx.fillStyle = colors.lumpChart;
 		histogramCtx.fillText(
-			'AVG lump profit: '+(totalLumpProfitsSum > 0?'+':'')+Math.round(totalLumpProfitsSum / totalProtitsCount * 10)/10+'%',
+			'AVG lump total return: '+(totalLumpProfitsSum > 0?'+':'')+Math.round(totalLumpProfitsSum / totalProtitsCount * 10)/10+'%',
 			histogramCanvas.width - 1, 29
 		);
 	}
@@ -592,12 +592,18 @@ window.onload = init;
 <label for="dcaPeriodInput">DCA every</label>
 <input id="dcaPeriod" type="range" min="1" max="92" style="width:400px" value="30">
 <input type="text" id="dcaPeriodInput" value="30" style="width:40px">
-days,
-<label for="dcaNumberInput">Number of payments:</label>
+days<br>
+<label for="dcaNumberInput">Number of DCA installments:</label>
 <input id="dcaNumber" type="range" min="2" max="60" style="width:400px" value="24">
 <input type="text" id="dcaNumberInput" value="24" style="width:40px">
 <br><br>
-DCA vs lump sum profit histograms:<br>
+DCA vs lump sum total return histograms:<br>
 <canvas id="histogramCanvas" width="600" height="200"></canvas>
-
+<br><br><br>
+data sources:<br>
+<li>
+	<ul><a href="https://kaggle.com/datasets/henryhan117/sp-500-historical-data/data">daily S&amp;P500 index prices 1928 - 2020</a></ul>
+	<ul><a href="https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv">daily close S&amp;P500 index prices since 1975</a></ul>
+	<ul><a href="https://datahub.io/core/s-and-p-500">monthly dividend data since 1871</a> (to calculate a total return index with dividends reinvested)</ul>
+</li>
 </body></html>
