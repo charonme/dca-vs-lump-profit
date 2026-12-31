@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html><head><title>DCA vs lump sum comparison</title>
+<html><head><title>DCA vs lump sum comparison for S&amp;P500 total return index since 1928</title>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<script type="text/javascript" src="daily_sp500.js"></script>
+<script type="text/javascript" src="daily_sp500_totalreturn.js"></script>
 <script type="text/javascript">
 const DATE = 0;
 const VALUE = 1;
@@ -10,6 +10,8 @@ var dcaProfits = [];
 var lumpHistogram = [];
 var dcaHistogram = [];
 var histogramRanges;
+var drawHistDca = true;
+var drawHistLump = true;
 var dcaChartStep = 1;
 var startIndex = 0;
 var overlayX = 0;
@@ -61,7 +63,7 @@ function resize() {
 
 function dcaPeriodHandler(event, obj) {
 	if (event.type === 'change' || event.buttons) {
-		dcaPeriod = Math.max(1, parseInt(obj.value));
+		dcaPeriod = Math.max(1, parseFloat(obj.value));
 		document.getElementById('dcaPeriod').value = dcaPeriod;
 		document.getElementById('dcaPeriodInput').value = dcaPeriod;
 		dcaLength = dcaPeriod * (dcaNumber - 1);
@@ -81,6 +83,47 @@ function dcaNumberHandler(event, obj) {
 	}
 }
 
+function fillMissingDates(rows) {
+	if (!Array.isArray(rows) || rows.length === 0) return [];
+
+	// Map existing "YYYY-MM-DD" entries to numeric values
+	const byDate = new Map();
+	for (const [dateStr, val] of rows) {
+		byDate.set(dateStr, Number(val));
+	}
+
+	// Sort dates ascending and bound start/end
+	const sortedDates = Array.from(byDate.keys()).sort();
+	const start = parseUtcDate(sortedDates[0]);
+	const end = parseUtcDate(sortedDates[sortedDates.length - 1]);
+
+	const filled = [];
+	let lastValue = byDate.get(sortedDates[0]);
+
+	// Step 1 day in UTC to avoid daylight-saving time drift
+	for (let ms = start.getTime(); ms <= end.getTime(); ms += 86_400_000) {
+		const iso = formatUtcDate(new Date(ms));
+		if (byDate.has(iso)) {
+			lastValue = byDate.get(iso);
+		}
+		filled.push([iso, lastValue]);
+	}
+
+	return filled;
+}
+
+function parseUtcDate(isoStr) {
+	const [y, m, d] = isoStr.split("-").map(Number);
+	return new Date(Date.UTC(y, m - 1, d));
+}
+
+function formatUtcDate(dateObj) {
+	const y = dateObj.getUTCFullYear();
+	const m = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+	const d = String(dateObj.getUTCDate()).padStart(2, "0");
+	return `${y}-${m}-${d}`;
+}
+
 function init() {
 	if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
 	    colorScheme = 1;
@@ -93,6 +136,7 @@ function init() {
 		alert('data failed to load');
 		return false;
 	}
+	data = fillMissingDates(data);
 	endIndex = data.length - 1;
 
 	document.getElementById('dcaPeriod').addEventListener('mousemove', function(event) {
@@ -248,7 +292,7 @@ function drawOverlay() {
 		overlayCtx.fillText('DCA profit: '+Math.round(dcaProfits[i],1)+'%', x, 26);
 		overlayCtx.fillStyle = colors.text;
 		overlayCtx.fillText(data[i][DATE]+' price: $'+data[i][VALUE], x, 38);
-		overlayCtx.fillText(data[i + dcaLength][DATE]+' price: $'+data[i + dcaLength][VALUE], x, 50);
+		overlayCtx.fillText(data[Math.round(i + dcaLength)][DATE]+' price: $'+data[Math.round(i + dcaLength)][VALUE], x, 50);
 	}
 }
 function drawChart() {
@@ -351,15 +395,15 @@ function calculateAndDrawDca() {
 	for (var i = startIndex; i <= Math.min(endIndex, data.length - dcaLength - 1); i+= 1) {
 		var dcaVolume = 0;
 		for (j = 0; j < dcaNumber; j++) {
-			dcaVolume += dcaDeposit / data[i + j * dcaPeriod][VALUE];
+			dcaVolume += dcaDeposit / data[Math.round(i + j * dcaPeriod)][VALUE];
 		}
-		dcaProfits[i] = dcaVolume * data[i + dcaLength][VALUE] - dcaDepositsSum;
+		dcaProfits[i] = dcaVolume * data[Math.round(i + dcaLength)][VALUE] - dcaDepositsSum;
 		if (maxProfit < dcaProfits[i]) maxProfit = dcaProfits[i];
 		if (minProfit > dcaProfits[i]) minProfit = dcaProfits[i];
 		totalDcaProfitsSum+= dcaProfits[i];
 
 		var lumpVolume = dcaDepositsSum / data[i][VALUE];
-		lumpProfits[i] = lumpVolume * data[i + dcaLength][VALUE] - dcaDepositsSum;
+		lumpProfits[i] = lumpVolume * data[Math.round(i + dcaLength)][VALUE] - dcaDepositsSum;
 		if (maxProfit < lumpProfits[i]) maxProfit = lumpProfits[i];
 		if (minProfit > lumpProfits[i]) minProfit = lumpProfits[i];
 		totalLumpProfitsSum+= lumpProfits[i];
@@ -447,40 +491,43 @@ function calculateAndDrawDca() {
 	var histogramRangeWidth = histogramCanvas.width / histogramRanges;
 	histogramCtx.clearRect(0, 0, histogramCanvas.width, histogramCanvas.height);
 	var histogramTextOffsetY = 13;
+	
+	if (drawHistLump) {
+		var oldLumpHistY = histogramCanvas.height - histogramTextOffsetY;
+		for (var i = 0; i < histogramRanges; i++) {
+			lumpHistY = (histogramCanvas.height - histogramTextOffsetY) * (1 - lumpHistogram[i] / maxHistogram);
 
-	var oldLumpHistY = histogramCanvas.height - histogramTextOffsetY;
-	for (var i = 0; i < histogramRanges; i++) {
-		lumpHistY = (histogramCanvas.height - histogramTextOffsetY) * (1 - lumpHistogram[i] / maxHistogram);
-
-		if (
-			lumpHistY < (histogramCanvas.height - histogramTextOffsetY)
-			|| oldLumpHistY < (histogramCanvas.height - histogramTextOffsetY)
-		) {
-			histogramCtx.fillStyle = colors.lumpChart;
-			histogramCtx.fillRect(
-				histogramRangeWidth * i - 0.5,
-				(histogramCanvas.height - histogramTextOffsetY) * (1 - lumpHistogram[i] / maxHistogram),
-				histogramRangeWidth + 1,
-				(histogramCanvas.height - histogramTextOffsetY) * (lumpHistogram[i] / maxHistogram),
-			);
+			if (
+				lumpHistY < (histogramCanvas.height - histogramTextOffsetY)
+				|| oldLumpHistY < (histogramCanvas.height - histogramTextOffsetY)
+			) {
+				histogramCtx.fillStyle = colors.lumpChart;
+				histogramCtx.fillRect(
+					histogramRangeWidth * i - 0.5,
+					(histogramCanvas.height - histogramTextOffsetY) * (1 - lumpHistogram[i] / maxHistogram),
+					histogramRangeWidth + 1,
+					(histogramCanvas.height - histogramTextOffsetY) * (lumpHistogram[i] / maxHistogram),
+				);
+			}
 		}
 	}
-
-	var oldDcaHistY = (histogramCanvas.height - histogramTextOffsetY);
-	for (var i = 0; i < histogramRanges; i++) {
-		dcaHistY = (histogramCanvas.height - histogramTextOffsetY) * (1 - dcaHistogram[i] / maxHistogram);
-		if (
-			dcaHistY < (histogramCanvas.height - histogramTextOffsetY)
-			|| oldDcaHistY < (histogramCanvas.height - histogramTextOffsetY)
-		) {
-			histogramCtx.beginPath();
-			histogramCtx.moveTo(histogramRangeWidth * (i - 1), oldDcaHistY);
-			histogramCtx.lineTo(histogramRangeWidth * i, dcaHistY);
-			histogramCtx.strokeStyle = colors.dcaChart;
-			histogramCtx.lineWidth = 2;
-			histogramCtx.stroke();
+	if (drawHistDca) {
+		var oldDcaHistY = (histogramCanvas.height - histogramTextOffsetY);
+		for (var i = 0; i < histogramRanges; i++) {
+			dcaHistY = (histogramCanvas.height - histogramTextOffsetY) * (1 - dcaHistogram[i] / maxHistogram);
+			if (
+				dcaHistY < (histogramCanvas.height - histogramTextOffsetY)
+				|| oldDcaHistY < (histogramCanvas.height - histogramTextOffsetY)
+			) {
+				histogramCtx.beginPath();
+				histogramCtx.moveTo(histogramRangeWidth * (i - 1), oldDcaHistY);
+				histogramCtx.lineTo(histogramRangeWidth * i, dcaHistY);
+				histogramCtx.strokeStyle = colors.dcaChart;
+				histogramCtx.lineWidth = 2;
+				histogramCtx.stroke();
+			}
+			oldDcaHistY = dcaHistY;
 		}
-		oldDcaHistY = dcaHistY;
 	}
 
 	showTens = histogramCanvas.width / (maxProfit - minProfit) > 3.4;
@@ -510,19 +557,22 @@ function calculateAndDrawDca() {
 		} else histogramCtx.strokeStyle = colors.profit10;
 		histogramCtx.stroke();
 	}
-
-	histogramCtx.font = '14px Arial';
-	histogramCtx.textAlign = 'end';
-	histogramCtx.fillStyle = colors.dcaChart;
-	histogramCtx.fillText(
-		'AVG DCA profit: '+(totalDcaProfitsSum > 0?'+':'')+Math.round(totalDcaProfitsSum / totalProtitsCount * 10)/10+'%',
-		histogramCanvas.width - 1, 15
-	);
-	histogramCtx.fillStyle = colors.lumpChart;
-	histogramCtx.fillText(
-		'AVG lump profit: '+(totalLumpProfitsSum > 0?'+':'')+Math.round(totalLumpProfitsSum / totalProtitsCount * 10)/10+'%',
-		histogramCanvas.width - 1, 29
-	);
+	if (drawHistDca) {
+		histogramCtx.font = '14px Arial';
+		histogramCtx.textAlign = 'end';
+		histogramCtx.fillStyle = colors.dcaChart;
+		histogramCtx.fillText(
+			'AVG DCA profit: '+(totalDcaProfitsSum > 0?'+':'')+Math.round(totalDcaProfitsSum / totalProtitsCount * 10)/10+'%',
+			histogramCanvas.width - 1, 15
+		);
+	}
+	if (drawHistLump) {
+		histogramCtx.fillStyle = colors.lumpChart;
+		histogramCtx.fillText(
+			'AVG lump profit: '+(totalLumpProfitsSum > 0?'+':'')+Math.round(totalLumpProfitsSum / totalProtitsCount * 10)/10+'%',
+			histogramCanvas.width - 1, 29
+		);
+	}
 }
 function drawProfit(oldX, newX, oldY, newY, color) {
 	dcaChartCtx.beginPath();
